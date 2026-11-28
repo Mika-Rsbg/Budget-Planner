@@ -373,6 +373,7 @@ class CategoryRulePage(BaseToplevelWindow):
     def _on_query_selection(self, event) -> None:
         selection = self.query_tree.selection()
         if not selection:
+            self._clear_query_frame()
             return
         selected_item = selection[0]
         self.selected_node = self.query_nodes[selected_item]
@@ -476,6 +477,52 @@ class CategoryRulePage(BaseToplevelWindow):
                 self._build_query_from_tree(item_id) for item_id in root_items
             ],
         )
+
+    def _delete_selected_node(self) -> None:
+        """Deletes the selected node and all its children."""
+
+        selection = self.query_tree.selection()
+
+        if not selection:
+            return
+
+        item_id = selection[0]
+
+        def remove_from_query_nodes(node_id: str) -> None:
+            """Removes a node and its descendants from query_nodes."""
+
+            for child_id in self.query_tree.get_children(node_id):
+                remove_from_query_nodes(child_id)
+
+            self.query_nodes.pop(node_id, None)
+
+        remove_from_query_nodes(item_id)
+
+        # Item inklusive aller Children löschen
+        self.query_tree.delete(item_id)
+
+        # Auswahl und Bearbeitungsbereich zurücksetzen
+        self.selected_node = None
+        self._clear_query_frame()
+
+        # Query aktualisieren
+        query = (
+            self._get_query_from_tree()
+            if self.query_tree.get_children("")
+            else None
+        )
+        if query:
+            self.query = query
+            self.rule = parse_object(self.query)
+        else:
+            self.show_message("Es können nicht alle Nodes gelöscht werden!")
+
+        self.query_entry.delete(0, tk.END)
+        self.query_entry.insert(0, str(self.rule))
+
+        self.rule_in_entries.query = self.query
+        self.rule_in_entries.rule = self.rule
+        self._refresh_query_tree()
 
     # --------------------------------------------------------------------- UI
 
@@ -583,9 +630,9 @@ class CategoryRulePage(BaseToplevelWindow):
             text="Query übernehmen",
             width=20,
             padding=(0, 0),
-            command=self.test_rule,
+            command=self.evaluate_manual_query,
         )
-        self.show_query_details_button.config(state="disabled")
+        # self.show_query_details_button.config(state="disabled")
         self.show_query_details_button.grid(row=4, column=2, padx=10)
 
         frame.columnconfigure(0, minsize=200)
@@ -665,9 +712,9 @@ class CategoryRulePage(BaseToplevelWindow):
             command=self._insert_new_condition,
         ).pack(side="left", padx=5)
 
-        ttk.Button(action_frame, text="Löschen", command=self.save_rule).pack(
-            side="right"
-        )
+        ttk.Button(
+            action_frame, text="Löschen", command=self._delete_selected_node
+        ).pack(side="right")
 
         # ====== Query Element Editor ======
         editor_frame = ttk.LabelFrame(
@@ -691,6 +738,11 @@ class CategoryRulePage(BaseToplevelWindow):
         ttk.Separator(self.main_frame, orient="horizontal").grid(
             row=7, column=0, sticky="ew", padx=10
         )
+
+    def _clear_query_frame(self) -> None:
+        frame = self.editor_frame
+        for widget in frame.winfo_children():
+            widget.destroy()
 
     def _build_query_group_frame(self, operator: str):
         frame = self.editor_frame
@@ -969,10 +1021,25 @@ class CategoryRulePage(BaseToplevelWindow):
 
     # --------------------------------------------------------------- actions
 
+    def evaluate_manual_query(self) -> None:
+        manual_query: str = self.query_entry.get()
+        manual_query_object = None
+        try:
+            manual_query_object = parse_string(manual_query)
+        except ValueError as e:
+            logger.warning("Manual query string is invalid")
+            logger.info(e)
+
+        if manual_query_object:
+            self._get_rule_from_entries()
+            self._refresh_selection(reload=False)
+            self._refresh_query_tree()
+
     def save_rule(self) -> None:
         """Speichert eine Regel."""
         self._get_rule_from_entries()
         edit_category_rule(self.rule_in_entries)
+        self._load_rules()
 
     def test_rule(self) -> None:
         """Wendet die aktuell ausgewählte Regel auf alle Transaktionen an."""
