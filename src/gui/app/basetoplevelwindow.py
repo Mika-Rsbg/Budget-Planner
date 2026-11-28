@@ -87,10 +87,13 @@ class BaseToplevelWindow(tk.Toplevel):
                 plugin.add_to_menu(self, menu_bar)
 
     def on_enter(self, event: tk.Event) -> None:
-        widget = event.widget.focus_get()
+        try:
+            widget = event.widget.focus_get()
 
-        if isinstance(widget, ttk.Button):
-            widget.invoke()
+            if isinstance(widget, ttk.Button):
+                widget.invoke()
+        except AttributeError:
+            return
 
     @log_fn
     def init_ui(self) -> None:
