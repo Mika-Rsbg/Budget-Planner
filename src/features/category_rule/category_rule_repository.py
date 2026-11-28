@@ -164,3 +164,63 @@ def delete_category_rule(
 
     finally:
         DatabaseConnection.close_cursor()
+
+
+def edit_category_rule(
+    rule: CategoryRule, db_path: Path = config.Database.PATH
+) -> None:
+    """
+    Updates an existing category rule in the database.
+
+    Args:
+        rule (CategoryRule): Category rule containing the updated values.
+        db_path (Path): Path to the database.
+
+    Raises:
+        Error: If the database operation fails.
+    """
+    try:
+        conn = DatabaseConnection.get_connection(db_path)
+        cursor = DatabaseConnection.get_cursor(db_path)
+
+        cursor.execute(
+            """
+            UPDATE tbl_CategoryRule
+            SET
+                i8_CategoryID = ?,
+                str_Name = ?,
+                i8_Priority = ?,
+                i8_Enabled = ?,
+                str_Rule = ?
+            WHERE i8_CategoryRuleID = ?;
+            """,
+            (
+                rule.category_id,
+                rule.name,
+                rule.priority,
+                int(rule.enabled),
+                rule.rule,
+                rule.id,
+            ),
+        )
+
+        conn.commit()
+
+        if cursor.rowcount == 0:
+            logger.warning(
+                "No category rule found with ID %s.",
+                rule.id,
+            )
+        else:
+            logger.debug(
+                "Category rule '%s' updated successfully (ID: %s).",
+                rule.name,
+                rule.id,
+            )
+
+    except sqlite3.Error as e:
+        logger.exception("Error updating category rule.")
+        raise Error(f"Error updating category rule: {e}") from e
+
+    finally:
+        DatabaseConnection.close_cursor()
