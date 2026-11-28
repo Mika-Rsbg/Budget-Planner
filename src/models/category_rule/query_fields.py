@@ -57,44 +57,44 @@ QUERY_FIELDS = {
     ),
 }
 
-STRING_OPERATORS = (
+STRING_OPERATORS: list[str] = [
     QueryOperator.EQUAL,
     QueryOperator.NOT_EQUAL,
     QueryOperator.CONTAINS,
     QueryOperator.NOT_CONTAINS,
     QueryOperator.STARTS_WITH,
     QueryOperator.ENDS_WITH,
-)
+]
 
-SIMPLE_NUMBER_OPERATORS = (
+SIMPLE_NUMBER_OPERATORS: list[str] = [
     QueryOperator.EQUAL,
     QueryOperator.NOT_EQUAL,
-)
+]
 
-NUMBER_OPERATORS = (
-    QueryOperator.EQUAL,
-    QueryOperator.NOT_EQUAL,
-    QueryOperator.LESS_THAN,
-    QueryOperator.LESS_THAN_OR_EQUAL,
-    QueryOperator.GREATER_THAN,
-    QueryOperator.GREATER_THAN_OR_EQUAL,
-)
-
-FLOAT_OPERATORS = (
+NUMBER_OPERATORS: list[str] = [
     QueryOperator.EQUAL,
     QueryOperator.NOT_EQUAL,
     QueryOperator.LESS_THAN,
     QueryOperator.LESS_THAN_OR_EQUAL,
     QueryOperator.GREATER_THAN,
     QueryOperator.GREATER_THAN_OR_EQUAL,
-)
+]
 
-BOOLEAN_OPERATORS = (
+FLOAT_OPERATORS: list[str] = [
     QueryOperator.EQUAL,
     QueryOperator.NOT_EQUAL,
-)
+    QueryOperator.LESS_THAN,
+    QueryOperator.LESS_THAN_OR_EQUAL,
+    QueryOperator.GREATER_THAN,
+    QueryOperator.GREATER_THAN_OR_EQUAL,
+]
 
-DATE_OPERATORS = (
+BOOLEAN_OPERATORS: list[str] = [
+    QueryOperator.EQUAL,
+    QueryOperator.NOT_EQUAL,
+]
+
+DATE_OPERATORS: list[str] = [
     QueryOperator.EQUAL,
     QueryOperator.NOT_EQUAL,
     QueryOperator.LESS_THAN,
@@ -105,9 +105,9 @@ DATE_OPERATORS = (
     DatePartOperator.MONTH,
     DateRangeOperator.BETWEEN,
     DateRangeOperator.DATE_RANGE,
-)
+]
 
-FIELD_OPERATORS = {
+FIELD_OPERATORS: dict[StrEnum, list[str]] = {
     QueryFieldType.STRING: STRING_OPERATORS,
     QueryFieldType.SIMPLE_NUMBER: SIMPLE_NUMBER_OPERATORS,
     QueryFieldType.NUMBER: NUMBER_OPERATORS,

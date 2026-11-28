@@ -6,6 +6,7 @@ from models.category_rule.query import (
     QueryCondition,
     QueryDatePartCondition,
     QueryDateRangeCondition,
+    QueryDraft,
     QueryGroup,
     QueryOperator,
     QueryValue,
@@ -268,3 +269,40 @@ def parse_nested_string(
         operator=group_operator,
         children=children,
     )
+
+
+def parse_draft(draft: QueryDraft) -> Query:
+    """Converts a completed QueryDraft into a Query object."""
+
+    if draft.field is None or draft.operator is None:
+        raise ValueError("QueryDraft is incomplete.")
+
+    if isinstance(draft.operator, QueryOperator):
+        return QueryCondition(
+            field=draft.field,
+            operator=draft.operator,
+            value=draft.value,
+        )
+
+    if isinstance(draft.operator, DatePartOperator):
+        if not isinstance(draft.value, int):
+            raise ValueError("Date part value must be an int.")  # noqa: TRY004
+
+        return QueryDatePartCondition(
+            field=draft.field,
+            operator=draft.operator,
+            value=draft.value,
+        )
+
+    if isinstance(draft.operator, DateRangeOperator):
+        if not isinstance(draft.value, str) or draft.end is None:
+            raise ValueError("Date range values are incomplete.")
+
+        return QueryDateRangeCondition(
+            field=draft.field,
+            operator=draft.operator,
+            start=draft.value,
+            end=draft.end,
+        )
+
+    raise ValueError("Unsupported query operator.")

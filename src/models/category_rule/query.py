@@ -153,6 +153,18 @@ class QueryGroup:
     ]
 
 
+@dataclass
+class QueryDraft:
+    """Represents an incomplete query node."""
+
+    field: str | None = None
+    operator: QueryOperator | DatePartOperator | DateRangeOperator | None = (
+        None
+    )
+    value: QueryValue = None
+    end: str | None = None
+
+
 Query: TypeAlias = (
     QueryCondition
     | QueryDatePartCondition
