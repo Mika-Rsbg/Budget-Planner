@@ -18,6 +18,8 @@ from features.importer.transaction_query.evaluator import evaluate
 from gui.app.basetoplevelwindow import BaseToplevelWindow
 from gui.app.basewindow import BaseWindow
 from gui.pages.category.selectionpage import CategorySelectionPage
+from gui.pages.category_rule.rule_overview import CategoryRuleOverviewPage
+from gui.pages.category_rule.rulepage import CategoryRulePage
 from models.account.entity import Account
 from models.category_rule.entity import CategoryRule
 from models.transaction.import_view import TransactionImportView
@@ -431,19 +433,32 @@ class ImportOverview(BaseToplevelWindow):
         self.categoration_frame = ttk.Frame(self.main_frame, padding=10)
         self.categoration_frame.grid(row=8, column=0, sticky="nsew")
 
+        def open_rule_overview():
+            tested_page = CategoryRuleOverviewPage(
+                self.parent, self.transactions_by_view_id
+            )
+            self.wait_window(tested_page)
+
         # ====== Manage Categorization ======
         self.manage_categorization_button = ttk.Button(
             self.categoration_frame,
             text="Zuordnungen verwalten",
-            # command=self.open_file
+            command=open_rule_overview,
         )
         self.manage_categorization_button.grid(row=0, column=0, padx=10)
+
+        def create_rule() -> None:
+            rulepage = CategoryRulePage(
+                self.parent, self.transactions_by_view_id, editing_mode=False
+            )
+            self.wait_window(rulepage)
+            self.run_auto_category_assignment()
 
         # ====== Add Categorization ======
         self.add_categorization_button = ttk.Button(
             self.categoration_frame,
             text="Zuordnungen anlegen",
-            # command=self.add_category_manual
+            command=create_rule,
         )
         self.add_categorization_button.grid(row=0, column=1, padx=10)
 
