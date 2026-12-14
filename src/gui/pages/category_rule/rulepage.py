@@ -14,6 +14,7 @@ from features.category.service import (
     get_category_names,
 )
 from features.category_rule.category_rule_repository import (
+    add_category_rule,
     edit_category_rule,
     get_category_rule_data,
 )
@@ -68,7 +69,20 @@ class CategoryRulePage(BaseToplevelWindow):
         "Transaktionsimport verwalten",
         geometry: str = "1500x844",
         selected_rule: CategoryRule | None = None,
+        editing_mode: bool = True,
     ) -> None:
+        self.editing_mode = editing_mode
+
+        if not self.editing_mode:
+            selected_rule = CategoryRule(
+                id=-1,
+                name="",
+                priority=1,
+                enabled=True,
+                category_id=0,
+                rule="",
+            )
+
         self.transactions_by_view_id = transactions_by_view_id
         self.sheet_header = [
             column.header for column in TRANSACTION_TABLE_COLUMNS
@@ -131,15 +145,19 @@ class CategoryRulePage(BaseToplevelWindow):
         if rule_id is not None:
             rule = self.rule_by_id.get(rule_id)
         else:
+            rule_id = -1
             rule = None
-        if rule is None:
+        if rule is None and self.editing_mode:
             logger.warning("Unbekannte Regel ausgewählt: %r", rule_name)
             return
 
-        self.selected_rule = rule
-        if overwrite:
+        if rule:
+            self.selected_rule = rule
+            self.selected_rule_index = self._rule_index(rule)
+
+        if overwrite and rule:
             self.rule_in_entries = copy.deepcopy(rule)
-        self.selected_rule_index = self._rule_index(rule)
+
         self.rule_name = self.rule_in_entries.name
         self.priority = self.rule_in_entries.priority
         self.enabled.set(bool(self.rule_in_entries.enabled))
@@ -150,7 +168,7 @@ class CategoryRulePage(BaseToplevelWindow):
         if hasattr(self, "rule_name_entry"):
             self._set_entry(self.rule_name_entry, self.rule_name)
             self._set_entry(self.priority_entry, str(self.priority))
-            self._set_entry(self.rule_id_entry, str(rule.id), readonly=True)
+            self._set_entry(self.rule_id_entry, str(rule_id), readonly=True)
             self._set_entry(self.query_entry, self.rule)
             self._show_category_id()
             category_name = self.category_id_to_name.get(self.category_id, "")
@@ -324,13 +342,20 @@ class CategoryRulePage(BaseToplevelWindow):
         moved_items = []
         parent_id: str = ""
 
-        if not isinstance(selected_node, QueryGroup):
+        root_items = self.query_tree.get_children("")
+
+        if not root_items:
+            # Treeview ist leer: Condition direkt als Root-Item erstellen
+            selection_id = ""
+
+        elif not isinstance(selected_node, QueryGroup):
             if selection_id:
                 parent_id = self.query_tree.parent(selection_id)
                 moved_items = [selection_id]
             else:
-                moved_items = list(self.query_tree.get_children(""))
+                moved_items = list(root_items)
 
+            # Neue OR-Gruppe erstellen
             selection_id = self.query_tree.insert(
                 parent_id,
                 "end",
@@ -345,6 +370,7 @@ class CategoryRulePage(BaseToplevelWindow):
             )
             created_group = True
 
+            # Bisherige Items verschieben
             for item_id in moved_items:
                 self.query_tree.move(item_id, selection_id, "end")
 
@@ -410,6 +436,7 @@ class CategoryRulePage(BaseToplevelWindow):
         )
 
     def _rollback_draft(self) -> None:
+        # AI: gesamte Funktion
         if self.pending_draft is None:
             return
 
@@ -439,6 +466,7 @@ class CategoryRulePage(BaseToplevelWindow):
 
     def _build_query_from_tree(self, item_id: str) -> Query:
         """Reconstructs a query from a Treeview item."""
+        # AI: gesamte Funktion
 
         node = self.query_nodes[item_id]
 
@@ -465,6 +493,7 @@ class CategoryRulePage(BaseToplevelWindow):
 
     def _get_query_from_tree(self) -> Query:
         """Returns the complete query represented by the Treeview."""
+        # AI: gesamte Funktion
 
         root_items = self.query_tree.get_children("")
 
@@ -480,6 +509,7 @@ class CategoryRulePage(BaseToplevelWindow):
 
     def _delete_selected_node(self) -> None:
         """Deletes the selected node and all its children."""
+        # AI: gesamte Funkion
 
         selection = self.query_tree.selection()
 
@@ -517,8 +547,7 @@ class CategoryRulePage(BaseToplevelWindow):
         else:
             self.show_message("Es können nicht alle Nodes gelöscht werden!")
 
-        self.query_entry.delete(0, tk.END)
-        self.query_entry.insert(0, str(self.rule))
+        self._set_entry(entry=self.query_entry, value=self.rule)
 
         self.rule_in_entries.query = self.query
         self.rule_in_entries.rule = self.rule
@@ -546,12 +575,21 @@ class CategoryRulePage(BaseToplevelWindow):
             row=0, column=0, sticky="w"
         )
 
+        values = ["Neue Regel erstellen"]
+        index = 0
+        if self.editing_mode:
+            values = self.rule_names
+            index = self.selected_rule_index
+
         self.rule_selector = ttk.Combobox(
-            frame, state="readonly", values=self.rule_names
+            frame, state="readonly", values=values
         )
         self.rule_selector.grid(row=0, column=1, sticky="ew", padx=10)
-        self.rule_selector.current(self.selected_rule_index)
-        self.rule_selector.bind("<<ComboboxSelected>>", self._on_rule_selected)
+        self.rule_selector.current(index)
+        if self.editing_mode:
+            self.rule_selector.bind(
+                "<<ComboboxSelected>>", self._on_rule_selected
+            )
 
         frame.columnconfigure(1, weight=1)
 
@@ -778,8 +816,7 @@ class CategoryRulePage(BaseToplevelWindow):
             self._rollback_draft()
             self.query = self._get_query_from_tree()
         self.rule = parse_object(self.query)
-        self.query_entry.delete(0, tk.END)
-        self.query_entry.insert(0, str(self.rule))
+        self._set_entry(entry=self.query_entry, value=self.rule)
         self.rule_in_entries.query = self.query
         self.rule_in_entries.rule = self.rule
         self._refresh_query_tree()
@@ -900,8 +937,9 @@ class CategoryRulePage(BaseToplevelWindow):
                 value_label.config(text="Vom:")
                 self.start_selector = ttk.Entry(frame)
                 if value:
-                    self.start_selector.delete(0, tk.END)
-                    self.start_selector.insert(0, str(value))
+                    self._set_entry(
+                        entry=self.start_selector, value=str(value)
+                    )
                 self.start_selector.grid(
                     row=2, column=1, sticky="ew", padx=(10, 0), pady=5
                 )
@@ -910,16 +948,16 @@ class CategoryRulePage(BaseToplevelWindow):
                 )
                 self.end_selector = ttk.Entry(frame)
                 if value:
-                    self.end_selector.delete(0, tk.END)
-                    self.end_selector.insert(0, str(end))
+                    self._set_entry(entry=self.end_selector, value=str(end))
                 self.end_selector.grid(
                     row=3, column=1, sticky="ew", padx=(10, 0), pady=5
                 )
             else:
                 self.value_selector = ttk.Entry(frame)
                 if value:
-                    self.value_selector.delete(0, tk.END)
-                    self.value_selector.insert(0, str(value))
+                    self._set_entry(
+                        entry=self.value_selector, value=str(value)
+                    )
                 self.value_selector.grid(
                     row=2, column=1, sticky="ew", padx=(10, 0), pady=5
                 )
@@ -982,8 +1020,7 @@ class CategoryRulePage(BaseToplevelWindow):
 
         self.rule = parse_object(self.query)
 
-        self.query_entry.delete(0, tk.END)
-        self.query_entry.insert(0, str(self.rule))
+        self._set_entry(entry=self.query_entry, value=str(self.rule))
 
         self.rule_in_entries.query = self.query
         self.rule_in_entries.rule = self.rule
@@ -1038,8 +1075,14 @@ class CategoryRulePage(BaseToplevelWindow):
     def save_rule(self) -> None:
         """Speichert eine Regel."""
         self._get_rule_from_entries()
-        edit_category_rule(self.rule_in_entries)
-        self._load_rules()
+        if self.editing_mode:
+            edit_category_rule(self.rule_in_entries)
+        else:
+            print(self.rule_in_entries)
+            add_category_rule(self.rule_in_entries)
+        # self._load_rules()
+        self.destroy()
+        # TODO: add better save handling (destroy)
 
     def test_rule(self) -> None:
         """Wendet die aktuell ausgewählte Regel auf alle Transaktionen an."""
