@@ -30,18 +30,13 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
         plugin_scope: str = "rule-overview",
         title: str = "Kategorie Zuordnungsregelen für "
         "Transaktionsimport verwalten",
-        geometry: str = "1500x844",
+        geometry: str = "1300x731",
     ) -> None:
         self.parent = master
         self.transactions_by_view_id = transactions_by_view_id
         self._load_rules()
 
-        self.sheet_header = [
-            column.header for column in CATEGORY_RULE_TABLE_COLUMNS
-        ]
-        self.sheet_data = format_data(self.rules, CATEGORY_RULE_TABLE_COLUMNS)
-        self.selected_rule: CategoryRule
-        self._load_rules()
+        self.selected_rule: CategoryRule | None
         super().__init__(
             master, plugin_scope, title, geometry, fullscreen=False
         )
@@ -51,6 +46,11 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
         self.rules: list[CategoryRule] = get_category_rule_data()
         self.rule_id_by_name = {rule.name: rule.id for rule in self.rules}
         self.rule_by_id = {rule.id: rule for rule in self.rules}
+
+        self.sheet_header = [
+            column.header for column in CATEGORY_RULE_TABLE_COLUMNS
+        ]
+        self.sheet_data = format_data(self.rules, CATEGORY_RULE_TABLE_COLUMNS)
 
     def init_ui(self) -> None:
         # ============= Header =============
@@ -63,8 +63,10 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
             text="Neue Regel erstellen",
             command=self.create_rule,
         )
+
         self.separator = ttk.Separator(self.header_frame, orient="vertical")
         self.separator.grid(row=0, column=1, sticky="ns", padx=10)
+
         self.create_rule_button.grid(row=0, column=0, padx=10)
         self.delete_rule_button = ttk.Button(
             self.header_frame,
@@ -80,6 +82,16 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
         )
         self.edit_rule_button.grid(row=0, column=3, padx=10)
         self.edit_rule_button.config(state="disabled")
+
+        self.separator = ttk.Separator(self.header_frame, orient="vertical")
+        self.separator.grid(row=0, column=4, sticky="ns", padx=10)
+
+        self.refresh_button = ttk.Button(
+            self.header_frame,
+            text="Regeln aktualisieren",
+            command=self.refresh_table,
+        )
+        self.refresh_button.grid(row=0, column=5, padx=10)
 
         # ============= Separator =============
         self.separator = ttk.Separator(self.main_frame, orient="horizontal")
@@ -130,6 +142,7 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
         def on_deselect(event):
             self.delete_rule_button.config(state="disabled")
             self.edit_rule_button.config(state="disabled")
+            self.selected_rule = None
 
         self.sheet.bind("<Double-Button-1>", on_double_click)
 
@@ -149,6 +162,13 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
 
         self.main_frame.columnconfigure(0, weight=1)
         self.main_frame.grid_rowconfigure(4, weight=1)
+
+    # def refresh_selected(self) -> None:
+    #     self.selected_rule
+
+    def refresh_table(self) -> None:
+        self._load_rules()
+        self.reload()
 
     def edit_rule(self, row: int | None = None) -> None:
         """Open the category rule editor for the selected rule."""
@@ -183,18 +203,37 @@ class CategoryRuleOverviewPage(BaseToplevelWindow):
             selected_rule=selected_rule,
         )
         self.wait_window(rulepage)
+        self.refresh_button.focus_set()
 
     def create_rule(self) -> None:
         rulepage = CategoryRulePage(
-            self.parent,
-            self.transactions_by_view_id,
+            self.parent, self.transactions_by_view_id, editing_mode=False
         )
         self.wait_window(rulepage)
         self._load_rules()
         self.reload()
 
     def delete_rule(self) -> None:
-        delete_category_rule(self.selected_rule)
+        selected_rows = self.sheet.get_selected_rows(get_cells_as_rows=True)
+
+        if not selected_rows:
+            return
+
+        selected_row = next(iter(selected_rows))
+
+        if isinstance(selected_row, tuple):
+            row = selected_row[0]
+        else:
+            row = selected_row
+
+        rule_id = self.sheet.get_cell_data(row, 1)
+
+        selected_rule = self.rule_by_id.get(rule_id)
+
+        if selected_rule is None:
+            logger.error("Category rule with ID %s not found.", rule_id)
+            return
+        delete_category_rule(selected_rule)
 
     def on_checkbox_changed(self, event) -> None:
         print(event)
