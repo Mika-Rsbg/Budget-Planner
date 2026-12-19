@@ -80,7 +80,7 @@ class CategoryRulePage(BaseToplevelWindow):
                 priority=1,
                 enabled=True,
                 category_id=0,
-                rule="",
+                rule_expression="",
             )
 
         self.transactions_by_view_id = transactions_by_view_id
@@ -100,7 +100,7 @@ class CategoryRulePage(BaseToplevelWindow):
         self.enabled = tk.BooleanVar(value=self.rule_in_entries.enabled)
         self.category_id = self.rule_in_entries.category_id
         self.query = self._rule_query(self.rule_in_entries)
-        self.rule = self.rule_in_entries.rule
+        self.rule = self.rule_in_entries.rule_expression
 
         super().__init__(
             master, plugin_scope, title, geometry, fullscreen=False
@@ -163,7 +163,7 @@ class CategoryRulePage(BaseToplevelWindow):
         self.enabled.set(bool(self.rule_in_entries.enabled))
         self.category_id = self.rule_in_entries.category_id
         self.query = self._rule_query(self.rule_in_entries)
-        self.rule = self.rule_in_entries.rule
+        self.rule = self.rule_in_entries.rule_expression
 
         if hasattr(self, "rule_name_entry"):
             self._set_entry(self.rule_name_entry, self.rule_name)
@@ -235,8 +235,10 @@ class CategoryRulePage(BaseToplevelWindow):
         self.rule_in_entries.priority = int(self.priority_entry.get())
         self.rule_in_entries.enabled = self.enabled.get()
         self.rule_in_entries.category_id = int(self.category_id_entry.get())
-        self.rule_in_entries.rule = self.query_entry.get()
-        self.rule_in_entries.query = parse_string(self.rule_in_entries.rule)
+        self.rule_in_entries.rule_expression = self.query_entry.get()
+        self.rule_in_entries.query = parse_string(
+            self.rule_in_entries.rule_expression
+        )
 
     def _refresh_query_tree(self) -> None:
         self.query_tree.delete(*self.query_tree.get_children())
@@ -550,7 +552,7 @@ class CategoryRulePage(BaseToplevelWindow):
         self._set_entry(entry=self.query_entry, value=self.rule)
 
         self.rule_in_entries.query = self.query
-        self.rule_in_entries.rule = self.rule
+        self.rule_in_entries.rule_expression = self.rule
         self._refresh_query_tree()
 
     # --------------------------------------------------------------------- UI
@@ -818,7 +820,7 @@ class CategoryRulePage(BaseToplevelWindow):
         self.rule = parse_object(self.query)
         self._set_entry(entry=self.query_entry, value=self.rule)
         self.rule_in_entries.query = self.query
-        self.rule_in_entries.rule = self.rule
+        self.rule_in_entries.rule_expression = self.rule
         self._refresh_query_tree()
 
     def _build_query_condition_frame(
@@ -1023,7 +1025,7 @@ class CategoryRulePage(BaseToplevelWindow):
         self._set_entry(entry=self.query_entry, value=str(self.rule))
 
         self.rule_in_entries.query = self.query
-        self.rule_in_entries.rule = self.rule
+        self.rule_in_entries.rule_expression = self.rule
 
         self._refresh_query_tree()
 

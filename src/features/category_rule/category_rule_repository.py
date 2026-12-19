@@ -50,7 +50,7 @@ def add_category_rule(
                 rule.name,
                 rule.priority,
                 int(rule.enabled),
-                rule.rule,
+                rule.rule_expression,
             ),
         )
 
@@ -111,7 +111,7 @@ def get_category_rule_data(
                     name=rule[2],
                     priority=rule[3],
                     enabled=rule[4] == 1,
-                    rule=rule[5],
+                    rule_expression=rule[5],
                     query=parse_string(rule[5]),
                 )
             )
@@ -199,7 +199,7 @@ def edit_category_rule(
                 rule.name,
                 rule.priority,
                 int(rule.enabled),
-                rule.rule,
+                rule.rule_expression,
                 rule.id,
             ),
         )

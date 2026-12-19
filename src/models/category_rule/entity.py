@@ -15,7 +15,7 @@ class CategoryRule:
 
     category_id: int
 
-    rule: str
+    rule_expression: str
 
     query: Query | None = None
 
@@ -29,6 +29,17 @@ class CategoryRule:
             and self.priority == other.priority
             and self.enabled == other.enabled
             and self.category_id == other.category_id
-            and self.rule == other.rule
+            and self.rule_expression == other.rule_expression
             and self.query == other.query
+        )
+
+    @classmethod
+    def empty(cls) -> "CategoryRule":
+        return cls(
+            id=-1,
+            name="",
+            priority=1,
+            enabled=True,
+            category_id=0,
+            rule_expression="",
         )
