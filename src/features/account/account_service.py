@@ -35,6 +35,9 @@ def update_account(
     """
     Edits an account in the database after verifying that at least one of the
     values is different from the current database values.
+    A successful edit commits the shared connection. A failed edit leaves
+    earlier changes in a pending transaction for the caller to resolve.
+
     Args:
         account_id (int): Account ID of the account to edit.
         new_values (List[str]): List of new values for the columns in the order
@@ -44,7 +47,9 @@ def update_account(
             that column will not be updated.
         db_path (Path): Path to the SQLite database file.
     Raises:
-        Error: If no update is needed or if any database error occurs.
+        Error: If the values or account ID are invalid or the write fails.
+        NoChangesDetectedError: If no supplied value has changed.
+        RecordTooOldError: If a supplied record date predates the current one.
     """
     # TODO: adapt datetime.date data typ for date
     # Define the column names corresponding to the new values.
@@ -81,8 +86,12 @@ def update_account(
         logger.debug("Current record fetched successfully.")
         # Check if the new record date is older than the current record date
         if current_record is not None:
-            valid_record = current_record[5] is not None
-            if valid_record and new_values[5] < current_record[5]:
+            new_record_date = new_values[5]
+            if (
+                new_record_date != ""
+                and current_record[5] is not None
+                and new_record_date < current_record[5]
+            ):
                 logger.debug(
                     "New record date is older than the one in the database."
                 )
@@ -112,8 +121,6 @@ def update_account(
                 raise Error(
                     f"TypeError: Cannot compare {col} with value {new_val}."
                 )
-    print("Updates:", updates)
-    print("Parameters:", parameters)
     if not updates:
         logger.debug("No changes detected, update aborted.")
         raise NoChangesDetectedError("No changes detected, update aborted.")
@@ -124,10 +131,22 @@ def update_account(
     parameters.append(cast(int, account_id))
 
     try:
-        cursor.execute(query, parameters)
-        conn.commit()
+        # A previous operation can leave the shared connection in a
+        # transaction. Protect that work if either UPDATE or COMMIT fails.
+        pending = conn.in_transaction
+        if pending:
+            cursor.execute("SAVEPOINT account_edit")
+        try:
+            cursor.execute(query, parameters)
+            conn.commit()
+        except sqlite3.Error:
+            if not pending:
+                conn.rollback()
+            elif conn.in_transaction:
+                cursor.execute("ROLLBACK TO account_edit")
+                cursor.execute("RELEASE account_edit")
+            raise
         logger.debug(f"Account with ID {account_id} updated successfully.")
-        print("Account edited successfully.")
     except sqlite3.Error as e:
         logger.exception("Error editing account:")
         raise Error(f"Error editing account: {e}")

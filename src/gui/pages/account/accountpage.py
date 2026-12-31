@@ -1,13 +1,15 @@
 import tkinter as tk
+from math import isfinite
 from tkinter import ttk
 
 from features.account import account_repository, account_service
 from gui.app.basetoplevelwindow import BaseToplevelWindow
 from gui.app.basewindow import BaseWindow
+from models.account.entity import Account
 from shared import value_utils
 from shared.date_utils import get_iso_date
 
-# FIXME: does not work
+ACCOUNT_PROMPT = "Bitte wählen..."
 
 
 class AccountPage(BaseToplevelWindow):
@@ -47,20 +49,8 @@ class AccountPage(BaseToplevelWindow):
         self.account_selection_combobox = ttk.Combobox(
             self.main_frame, state="readonly", font=("Helvetica", 16), width=30
         )
-        if self.account_selection_needed:
-            self.account_data = [(0, "Bitte wählen...")]
-        else:
-            self.account_data = [(0, "")]
-        temp_account_data = account_repository.get_account_data()
-        # TODO: check if data typ date changes use
-        for account in temp_account_data:
-            self.account_data.append((account.id, account.name))
-        print(self.account_data)
-        self.account_data_dict = {name: id for id, name in self.account_data}
-        print(self.account_data_dict)
-        self.account_selection_combobox["values"] = list(
-            self.account_data_dict.keys()
-        )
+        self._selected_account: Account | None = None
+        self._refresh_account_choices()
         self.account_selection_combobox.grid(
             row=1, column=0, sticky="nsew", padx=5, pady=5
         )
@@ -147,6 +137,22 @@ class AccountPage(BaseToplevelWindow):
         self.delete_button.grid(row=0, column=3, padx=5, pady=5)
 
     # ============= Account Selection Callback =============
+    def _refresh_account_choices(self) -> list[Account]:
+        """Rebuild the selector and return the same records for display."""
+        accounts = account_repository.get_account_data()
+        prompt = ACCOUNT_PROMPT if self.account_selection_needed else ""
+        self.account_data = [(0, prompt)]
+        self.account_data.extend(
+            (account.id, account.name) for account in accounts
+        )
+        self.account_data_dict = {
+            name: account_id for account_id, name in self.account_data
+        }
+        self.account_selection_combobox["values"] = list(
+            self.account_data_dict
+        )
+        return accounts
+
     def on_account_selected(self, event=None) -> None:
         """
         Handle the event when an account is selected from the combobox.
@@ -160,21 +166,26 @@ class AccountPage(BaseToplevelWindow):
             name_selected_account
         )
 
-        data = account_repository.get_account_data()
-        data = [
-            account
-            for account in data
-            if account.id == self.selected_account_id
-        ]
-        print(data)
+        account = (
+            account_repository.get_account_by_id(self.selected_account_id)
+            if self.selected_account_id
+            else None
+        )
+        self._show_account(account)
+
+    def _show_account(self, account: Account | None) -> None:
+        """Keep the displayed values as the baseline for the next edit."""
+        self._selected_account = account
         self.account_name_entry.delete(0, "end")
         self.account_number_entry.delete(0, "end")
         self.account_balance_entry.delete(0, "end")
         self.account_difference_entry.delete(0, "end")
-        self.account_name_entry.insert(0, data[0].name)
-        self.account_number_entry.insert(0, data[0].number)
-        self.account_balance_entry.insert(0, str(data[0].balance))
-        self.account_difference_entry.insert(0, str(data[0].difference))
+        if account is None:
+            return
+        self.account_name_entry.insert(0, account.name)
+        self.account_number_entry.insert(0, account.number)
+        self.account_balance_entry.insert(0, str(account.balance))
+        self.account_difference_entry.insert(0, str(account.difference))
 
     # ============= Button Callback Methods =============
     def cancel_action(self) -> None:
@@ -189,33 +200,56 @@ class AccountPage(BaseToplevelWindow):
         Save the current account details to the database.
         Validates input and saves the new account data.
         """
-        account_name_temp = self.account_selection_combobox.get()
-        if account_name_temp == 0:
+        selected_name = self.account_selection_combobox.get()
+        account_id = self.account_data_dict.get(selected_name)
+        original = self._selected_account
+        if not account_id or original is None or original.id != account_id:
             self.show_message("Bitte Konto auswählen.")
             return
-        account_id = self.account_data_dict.get(account_name_temp)
         name = self.account_name_entry.get()
+        if name.strip() == ACCOUNT_PROMPT:
+            self.show_message("Bitte einen anderen Kontonamen eingeben.")
+            return
         number = self.account_number_entry.get()
         try:
             balance = float(self.account_balance_entry.get())
             difference = float(self.account_difference_entry.get())
-            print(account_id, name, number, balance, difference)
+            if not (isfinite(balance) and isfinite(difference)):
+                raise ValueError
         except ValueError:
             self.show_message(
-                "Bitte gültige Zahlen für Saldo undDifferenz eingeben."
+                "Bitte gültige Zahlen für Saldo und Differenz eingeben."
             )
             return
-        account_service.update_account(
-            account_id=account_id,
-            new_values=[
-                name,
-                number,
-                balance,
-                difference,
-                "",
-                get_iso_date(today=True),
-            ],
-        )
+        # Omit untouched fields so a rename keeps newer balances.
+        edits: list[str | float] = [
+            name if name != original.name else "",
+            number if number != original.number else "",
+            balance if balance != original.balance else "",
+            difference if difference != original.difference else "",
+        ]
+        if any(value != "" for value in edits):
+            try:
+                account_service.update_account(
+                    account_id=account_id,
+                    new_values=[
+                        "",  # Keep the current widget position.
+                        *edits,
+                        "",  # Keep the statement's record date.
+                        get_iso_date(today=True),
+                    ],
+                )
+            except account_service.NoChangesDetectedError:
+                pass
+            except account_service.Error:
+                self.show_message("Das Konto konnte nicht gespeichert werden.")
+                return
+
+        accounts = self._refresh_account_choices()
+        saved = next((a for a in accounts if a.id == account_id), None)
+        self._show_account(saved)
+        if saved and saved.name != selected_name:
+            self.account_selection_combobox.set(saved.name)
 
     def new_action(self) -> None:
         """
