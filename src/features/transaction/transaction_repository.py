@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 import config
@@ -8,6 +9,21 @@ from models.transaction.entity import Transaction
 from models.transaction.import_view import TransactionImportView
 
 logger = logging.getLogger(__name__)
+
+_TRANSACTION_SELECT = """
+    SELECT i8_TransactionID,
+           i8_AccountID,
+           str_Date,
+           str_Bookingdate,
+           i8_TransactionTypeID,
+           real_Amount,
+           str_Purpose,
+           i8_CounterpartyID,
+           i8_CategoryID,
+           str_UserComments,
+           str_DisplayedName
+    FROM tbl_Transaction
+"""
 
 
 class Error(Exception):
@@ -24,6 +40,22 @@ def delete_transaction(db_path: Path = config.Database.PATH):
 
 def edit_transaction(db_path: Path = config.Database.PATH):
     pass
+
+
+def _transaction_from_row(row: tuple) -> Transaction:
+    return Transaction(
+        transaction_id=row[0],
+        account_id=row[1],
+        date=date.fromisoformat(row[2]),
+        booking_date=date.fromisoformat(row[3]),
+        transaction_type_id=row[4],
+        amount=row[5],
+        purpose=row[6],
+        counterparty_id=row[7],
+        category_id=row[8],
+        user_comments=row[9],
+        displayed_name=row[10],
+    )
 
 
 def get_transaction_data(
@@ -43,22 +75,7 @@ def get_transaction_data(
     cursor = DatabaseConnection.get_cursor(db_path)
 
     try:
-        cursor.execute(
-            """
-            SELECT i8_TransactionID,
-                   i8_AccountID,
-                   str_Date,
-                   str_Bookingdate,
-                   i8_TransactionTypeID,
-                   real_Amount,
-                   str_Purpose,
-                   i8_CounterpartyID,
-                   i8_CategoryID,
-                   str_UserComments,
-                   str_DisplayedName
-            FROM tbl_Transaction
-            """
-        )
+        cursor.execute(_TRANSACTION_SELECT)
         raw_transaction_data = cursor.fetchall()
         logger.debug("Transaction data retrieved successfully.")
     except sqlite3.Error as e:
@@ -67,52 +84,49 @@ def get_transaction_data(
     finally:
         DatabaseConnection.close_cursor()
 
-    transaction_data = []
-    for transaction in raw_transaction_data:
-        transaction_data.append(
-            Transaction(
-                transaction_id=transaction[0],
-                account_id=transaction[1],
-                date=__import__("datetime").date.fromisoformat(transaction[2]),
-                booking_date=__import__("datetime").date.fromisoformat(
-                    transaction[3]
-                ),
-                transaction_type_id=transaction[4],
-                amount=transaction[5],
-                purpose=transaction[6],
-                counterparty_id=transaction[7],
-                category_id=transaction[8],
-                user_comments=transaction[9],
-                displayed_name=transaction[10],
-            )
-        )
-
-    if not transaction_data:
+    if not raw_transaction_data:
         logger.warning("No transaction data found.")
 
-    return transaction_data
+    return [_transaction_from_row(row) for row in raw_transaction_data]
 
 
 def get_transaction_by_id(
     transaction_id: int, db_path: Path = config.Database.PATH
 ) -> Transaction | None:
-    """
-    Returns the data of a specific transaction identified by its TransactionID.
+    """Retrieve a single transaction by its primary key.
 
     Args:
         transaction_id (int): ID of the transaction.
+        db_path (Path): Path to the SQLite database file.
 
     Returns:
-        Optional[Transaction]:
-            The account data if found, otherwise None.
+        Transaction | None: The matching transaction, or None if absent.
+
+    Raises:
+        Error: If an error occurs while querying the database.
     """
-    transaction_data = get_transaction_data(db_path=db_path)
+    # SQLite coerces numeric strings and cannot bind integers beyond int64.
+    if not isinstance(transaction_id, (int, float)) or not (
+        -(2**63) <= transaction_id < 2**63
+    ):
+        return None
 
-    for transaction in transaction_data:
-        if transaction.transaction_id == transaction_id:
-            return transaction
+    cursor = DatabaseConnection.get_cursor(db_path)
 
-    return None
+    try:
+        cursor.execute(
+            _TRANSACTION_SELECT + " WHERE i8_TransactionID = ?",
+            (transaction_id,),
+        )
+        row = cursor.fetchone()
+        logger.debug("Transaction data retrieved successfully.")
+    except sqlite3.Error as e:
+        logger.error(f"Error querying data: {e}")
+        raise Error(f"Error querying data: {e}")
+    finally:
+        DatabaseConnection.close_cursor()
+
+    return _transaction_from_row(row) if row is not None else None
 
 
 def get_transaction_id(
